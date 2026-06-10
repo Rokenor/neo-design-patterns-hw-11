@@ -51,3 +51,33 @@
 ```
 
 Вхідні дані — файл `records.json` містить масив записів.
+
+## Як реалізовано патерни
+
+**Ланцюжок відповідальностей** — кожен крок валідації/перетворення це окремий обробник, що успадковує `AbstractHandler` і реалізує `process()` (повертає запис або кидає `Error`). Метод `setNext()` зв'язує обробники у ланцюг. Для кожного типу ланцюг збирається окремою фабрикою у `src/chain/chains/` (порядок важливий):
+
+- `access_log`: `TimestampParser → UserIdValidator → IpValidator`
+- `transaction`: `TimestampParser → AmountParser → CurrencyNormalizer`
+- `system_error`: `TimestampParser → LevelValidator → MessageTrimmer`
+
+**Посередник** — `ProcessingMediator` централізує збереження: `onSuccess()` за полем `type` обирає потрібний writer, `onRejected()` пише у `rejected.jsonl`, а `finalize()` наприкінці змушує всі writer-и записати файли на диск. Кожен writer відповідає за свій формат (`.json`, `.csv`, `.jsonl`).
+
+## Як запускати проєкт
+
+Потрібен Node.js 18+.
+
+```bash
+npm install        # встановити залежності
+npm start          # або: npx ts-node src/main.ts
+```
+
+Результат — зведений звіт у консолі та оновлені файли в `src/output/`: `access_logs.json`, `transactions.csv`, `errors.jsonl`, `rejected.jsonl`.
+
+## Як додати новий тип запису
+
+1. Додати інтерфейс і розширити `RecordType` / `DataRecord` у `src/models/DataRecord.ts`.
+2. За потреби створити нові обробники у `src/chain/handlers/` (успадкувати `AbstractHandler`).
+3. Додати фабрику ланцюга у `src/chain/chains/`, зв'язавши обробники через `setNext()`.
+4. Створити writer у `src/mediator/writers/` з методами `write()` і `finalize()`.
+5. Передати writer у `ProcessingMediator`, додати у `writerMap` і виклик у `finalize()`.
+6. Зареєструвати ланцюг у `handlerMap` у `src/main.ts`.
